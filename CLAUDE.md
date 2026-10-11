@@ -117,20 +117,7 @@ Log purges in today's log file so the deletion is auditable.
 
 ## Your Job on Lint (periodic health check)
 
-Run this as a repeatable checklist. It is the vault's immune system. Report findings, fix what you safely can, and raise anything ambiguous as a direct question.
-
-1. **Contradictions:** the same fact stated two different ways on two pages.
-2. **SSOT value-collisions:** any specific operational value (IP, channel number, level, time, model number) that appears *verbatim* in the body of more than one page. The owning page keeps it; every other occurrence becomes a `[[wikilink]]`. (Catalog and summary lines in [[index]] are exempt.)
-3. **Provenance gaps:** factual pages with no `source:` field, or `source: agent-inferred` claims that have sat unconfirmed too long, list them for sourcing.
-4. **Open questions:** every page with `open_questions: true` or an inline `[!question]` callout, confirm the [[Open-Confirmations]] view matches reality (flag set ⇄ callout present).
-5. **Staleness:** operational pages whose `verified:` is blank or older than ~6 months → re-confirm queue. Pages whose `updated:` is old and may have drifted.
-6. **Orphans & links:** pages with no inbound links; obvious missing cross-links.
-7. **Hardcoded drift traps:** counts, dates, or rosters written into prose that will silently go stale (prefer a Base or a link over a typed number). **Includes derived-state lists**, any hand-typed list of open questions, verification status, sourcing gaps, or asset counts that a Base already derives. Replace with a link to the Base ([[Open-Confirmations]] / [[Verification-Dashboard]] / [[Gear-Register]]); never maintain a second copy in prose.
-8. **Template/placeholder leakage:** literal `YYYY-MM-DD` or `[bracket]` placeholders in non-template files. (`wiki/09-Templates/` is exempt.)
-
-Never auto-"confirm" anything. Verification records that a *human* checked reality. Lint only nudges.
-
-Run the deterministic checks first. They do this faster than you can: `python3 scripts/health.py`, `link_check.py`, `staleness.py`, `bring_up.py`. Then do the judgment passes (1, 2, 6, 7) yourself.
+Follow [`.claude/skills/lint/SKILL.md`](.claude/skills/lint/SKILL.md) (plain Markdown, works in any agent): run the deterministic `scripts/` checks first, then the judgment passes (contradictions, SSOT value-collisions, provenance gaps, open questions, staleness, orphans, hardcoded drift traps, placeholder leakage). Report findings, fix what you safely can, ask about anything ambiguous. **Never auto-"confirm" anything**: verification records that a *human* checked reality.
 
 ---
 
@@ -257,65 +244,12 @@ Use Obsidian **callouts** (`> [!warning]`, `> [!tip]`, `> [!info]`, `> [!questio
 
 ---
 
-## Model tiers & escalation contract
+## Git, model tiers, and scripts
 
-If you run maintenance on a cheap/fast model and real work on a strong one, this contract defines what each tier may do **alone** versus what it **must escalate**. A small model that ignores this either overreaches and corrupts the vault, or stalls.
+Full rules: [[Maintenance-Scripts]]. The ones that matter every session:
 
-**The cheap tier MAY, unattended:**
-- Run any `scripts/` check and apply the *mechanical* `--apply` fixes (reflow, frontmatter quoting)
-- Emit the health report and post a daily digest from the logs
-- Triage `inbox/` intake: classify a drop and screen it for sensitivity, and on *any* doubt, escalate; never ingest a borderline-sensitive file alone
-- Append log bullets; add a missing [[index]] row for a page that already exists; fix a dead link
-- Answer a question **whose facts already sit on a page**, with citations
-
-**The cheap tier MUST escalate before:**
-- Writing or changing any **fact** on a page, or creating a non-stub content page
-- Any **cross-link / SSOT decision**, which page owns a fact, collapsing a duplication
-- Judging **sensitivity** of anything non-obvious (the purge-vs-archive call)
-- **Verification**: a model never sets `verified:`; that field records that a *human* checked reality
-- Structural changes: moves, renames, reorganization, schema edits
-
-Rule of thumb: **the cheap tier moves bytes and reports state; it does not decide truth.** Truth, new facts, ownership, sensitivity, structure, is the strong tier's job, and verification is the human's.
-
----
-
-## Git: version control
-
-**This section applies only once the vault is a git repo.** Many vaults start life as a plain downloaded folder with no git at all, and that is a perfectly valid way to run one: the `wiki/10-Log/` files still carry the narrative, and nothing here is required for ingest, query, or lint to work. Check for a `.git` directory before assuming; if there isn't one, skip the commit steps rather than running `git init` on your own initiative. Offer it instead, and explain the tradeoff below.
-
-Where git *is* set up, it is the structural change history and the log files are the semantic narrative. Both travel together when the vault moves to another machine.
-
-> [!warning] The confidentiality boundary, read before adding a remote
-> A **private** GitHub repo is not "nowhere". It lives on a third party's servers, and git history is permanent. Two hard rules keep the boundary clean:
-> - **`inbox/` is gitignored and never synced.** Raw source drops, vendor invoice PDFs, manuals, routing images, stay local, or in their native system. Only the *distilled* `wiki/` pages are versioned. A wiki page's `source: inbox/...` field is historical provenance, not a live file link, so it stays valid even though the file isn't in the repo.
-> - **No binaries in the repo.** `pii_guard` is a *text* scanner and cannot see inside a PDF, PNG, or XLSX, so binaries bypass the secret check entirely. The pre-commit hook **blocks any staged binary outright.** Keep binaries in `inbox/` or their native system.
->
-> If you sync this vault to a remote, **make it private.** Nothing about a production vault belongs in a public repo.
-
-**Bring-up on any machine, and the moment git is first set up:** run `python3 scripts/pii_guard.py --install-hook` once. The hook script is tracked in `scripts/git-hooks/` so it travels with the repo; that command wires it up via `core.hooksPath`, which is local config and is *not* cloned, hence the one-time step. Without it, the binary/secret pre-commit gate is silently absent.
-
-**Commit after every substantive session**: any ingest, any page created or updated, any lint fix, any schema change, any inbox lifecycle action. A session that only reads or answers questions does not need a commit.
-
-- Stage only `wiki/`, `scripts/`, and `CLAUDE.md`, never `.obsidian/` (per-machine UI state) and never `inbox/` (gitignored)
-- Write the message as a short imperative summary: `ingest: Sunday runbook, linked to Service-Flow` or `lint: resolve 3 SSOT collisions`
-- One commit per session, or per logical ingest if the session covers several
-- Never amend already-committed history
-
----
-
-## Maintenance Scripts
-
-Deterministic helpers in `scripts/`, run from the vault root. Full docs: [[Maintenance-Scripts]].
-
-| Script | Purpose | Mode |
-|--------|---------|------|
-| `reflow.py` | Fix hard-wrapped prose paragraphs | fixer (`--apply`) |
-| `fm_fix.py` | Quote unquoted wikilinks/colons in frontmatter | fixer (`--apply`) |
-| `link_check.py` | Report unresolved wikilinks (alias-aware) | reporter |
-| `staleness.py` | Report unverified / stale operational pages | reporter |
-| `health.py` | Vault health metrics; `--record` appends to history | reporter |
-| `bring_up.py` | Actionable-date tickler (overdue / ≤30 days) | reporter |
-| `pii_guard.py` | Secret/PII scanner, pre-commit gate; `--install-hook` | guard |
+- **A model never sets `verified:`.** A cheap/fast model may run scripts, apply mechanical fixes, append logs, and answer from existing pages; it must escalate before changing any fact, deciding SSOT ownership, judging sensitivity, or restructuring.
+- **Only if the vault is a git repo** (check for `.git`; never `git init` on your own): commit after every substantive session, staging only `wiki/`, `scripts/`, and `CLAUDE.md`. `inbox/` is gitignored and never synced; no binaries in the repo. On a new machine run `python3 scripts/pii_guard.py --install-hook` once.
 
 ---
 

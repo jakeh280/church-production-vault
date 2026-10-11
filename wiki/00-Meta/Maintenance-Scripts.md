@@ -2,7 +2,7 @@
 title: Maintenance Scripts
 type: meta
 tags: [meta, reference]
-updated: 2026-08-16
+updated: 2026-10-11
 status: active
 source: template, distilled from CLAUDE.md
 ---
@@ -52,3 +52,52 @@ Genuine exception, used deliberately and rarely: `git commit --no-verify`.
 ## Conventions for adding scripts
 
 Check by default. Idempotent and conservative, never delete content, never invent facts. Reversible, with git as the backstop. Keep them dependency-free so they run on a fresh machine with nothing installed but Python 3.
+
+## Model tiers & escalation contract
+
+<!-- moved from CLAUDE.md 2026-10-11 so the always-loaded file stays short -->
+
+If you run maintenance on a cheap/fast model and real work on a strong one, this contract defines what each tier may do **alone** versus what it **must escalate**. A small model that ignores this either overreaches and corrupts the vault, or stalls.
+
+**The cheap tier MAY, unattended:**
+- Run any `scripts/` check and apply the *mechanical* `--apply` fixes (reflow, frontmatter quoting)
+- Emit the health report and post a daily digest from the logs
+- Triage `inbox/` intake: classify a drop and screen it for sensitivity, and on *any* doubt, escalate; never ingest a borderline-sensitive file alone
+- Append log bullets; add a missing [[index]] row for a page that already exists; fix a dead link
+- Answer a question **whose facts already sit on a page**, with citations
+
+**The cheap tier MUST escalate before:**
+- Writing or changing any **fact** on a page, or creating a non-stub content page
+- Any **cross-link / SSOT decision**, which page owns a fact, collapsing a duplication
+- Judging **sensitivity** of anything non-obvious (the purge-vs-archive call)
+- **Verification**: a model never sets `verified:`; that field records that a *human* checked reality
+- Structural changes: moves, renames, reorganization, schema edits
+
+Rule of thumb: **the cheap tier moves bytes and reports state; it does not decide truth.** Truth, new facts, ownership, sensitivity, structure, is the strong tier's job, and verification is the human's.
+
+---
+
+## Git: version control
+
+**This section applies only once the vault is a git repo.** Many vaults start life as a plain downloaded folder with no git at all, and that is a perfectly valid way to run one: the `wiki/10-Log/` files still carry the narrative, and nothing here is required for ingest, query, or lint to work. Check for a `.git` directory before assuming; if there isn't one, skip the commit steps rather than running `git init` on your own initiative. Offer it instead, and explain the tradeoff below.
+
+Where git *is* set up, it is the structural change history and the log files are the semantic narrative. Both travel together when the vault moves to another machine.
+
+> [!warning] The confidentiality boundary, read before adding a remote
+> A **private** GitHub repo is not "nowhere". It lives on a third party's servers, and git history is permanent. Two hard rules keep the boundary clean:
+> - **`inbox/` is gitignored and never synced.** Raw source drops, vendor invoice PDFs, manuals, routing images, stay local, or in their native system. Only the *distilled* `wiki/` pages are versioned. A wiki page's `source: inbox/...` field is historical provenance, not a live file link, so it stays valid even though the file isn't in the repo.
+> - **No binaries in the repo.** `pii_guard` is a *text* scanner and cannot see inside a PDF, PNG, or XLSX, so binaries bypass the secret check entirely. The pre-commit hook **blocks any staged binary outright.** Keep binaries in `inbox/` or their native system.
+>
+> If you sync this vault to a remote, **make it private.** Nothing about a production vault belongs in a public repo.
+
+**Bring-up on any machine, and the moment git is first set up:** run `python3 scripts/pii_guard.py --install-hook` once. The hook script is tracked in `scripts/git-hooks/` so it travels with the repo; that command wires it up via `core.hooksPath`, which is local config and is *not* cloned, hence the one-time step. Without it, the binary/secret pre-commit gate is silently absent.
+
+**Commit after every substantive session**: any ingest, any page created or updated, any lint fix, any schema change, any inbox lifecycle action. A session that only reads or answers questions does not need a commit.
+
+- Stage only `wiki/`, `scripts/`, and `CLAUDE.md`, never `.obsidian/` (per-machine UI state) and never `inbox/` (gitignored)
+- Write the message as a short imperative summary: `ingest: Sunday runbook, linked to Service-Flow` or `lint: resolve 3 SSOT collisions`
+- One commit per session, or per logical ingest if the session covers several
+- Never amend already-committed history
+
+---
+
