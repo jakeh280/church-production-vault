@@ -21,7 +21,7 @@ Usage:
   python3 scripts/bring_up.py --days 60
 """
 import re, sys, argparse
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 WIKI_ROOT = Path("wiki")

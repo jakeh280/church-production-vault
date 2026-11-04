@@ -190,7 +190,7 @@ def collect_metrics():
         # found inside 10-Log/, though log links still count as inbound elsewhere.
         is_log = (WIKI_ROOT / "10-Log") in md.parents
         in_fence = False
-        for lineno, line in enumerate(body.splitlines(), start=1):
+        for line in body.splitlines():
             stripped = line.lstrip()
             if stripped.startswith("```") or stripped.startswith("~~~"):
                 in_fence = not in_fence
