@@ -2,7 +2,7 @@
 title: Maintenance Scripts
 type: meta
 tags: [meta, reference]
-updated: 2026-10-11
+updated: 2026-12-10
 status: active
 source: template, distilled from CLAUDE.md
 ---
@@ -32,6 +32,7 @@ Deterministic helpers in `scripts/` that enforce the house rules. Run them from 
 | `health.py` | Flat JSON of vault health metrics, page count, source and verified coverage, open questions, unresolved links, orphans. Always exits 0. Add `--record` to append the day's metrics to `wiki/00-Meta/health-history.jsonl` (idempotent per day) and print the trend delta. | `python3 scripts/health.py [--record]` |
 | `bring_up.py` | The tickler: scans page bodies for actionable keywords (due, balance, renew, expire, EOL, warranty, deadline) on a line carrying a parseable date, and buckets them OVERDUE / ≤30 days / ≤horizon. Read-only, exits 0. | `python3 scripts/bring_up.py [--days N]` |
 | `pii_guard.py` | Secret and PII scanner for the pre-commit gate, flags credential **values**, SSNs, keys, tokens, and salary figures. Descriptive prose like "passwords stripped" is ignored; suppress a false positive on a line with `pii-guard-ok`. `--all` scans the whole vault; `--install-hook` wires up the pre-commit hook. Exit 1 blocks the commit. | `python3 scripts/pii_guard.py` |
+| `export_bundle.py` | Writes a dated backup zip of `wiki/`, `scripts/`, `CLAUDE.md` and `AGENTS.md` (or, with `--format md`, one printable Markdown file of every wiki page) to a folder outside the vault. Runs the `pii_guard` scan first and refuses to export if it finds anything. `inbox/` is never included. `--dry-run` lists the files. | `python3 scripts/export_bundle.py [--format md] [--out DIR]` |
 
 ---
 
