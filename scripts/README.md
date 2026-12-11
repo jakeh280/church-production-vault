@@ -12,6 +12,7 @@ python3 scripts/bring_up.py
 python3 scripts/reflow.py --apply
 python3 scripts/fm_fix.py --apply
 python3 scripts/pii_guard.py --all
+python3 scripts/export_bundle.py
 ```
 
 Install the pre-commit guard once per machine:
