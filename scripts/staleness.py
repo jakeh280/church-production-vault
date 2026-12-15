@@ -16,59 +16,22 @@ Usage:
 
 Check-only (no --apply). Excludes inbox/, .git/, .obsidian/, scripts/.
 """
-import re, sys, argparse
-from pathlib import Path
-from datetime import date, timedelta
+import sys, argparse
+from datetime import date
 
-WIKI_ROOT = Path("wiki")
-OPERATIONAL_TYPES = {"procedure", "gear", "gear-asset", "reference"}
+from vault_common import (
+    OPERATIONAL_TYPES, TEMPLATES_DIR, WIKI_ROOT,
+    fm_value, months_ago, parse_date, split_frontmatter,
+)
+
 # Page templates carry operational types by design but describe nothing real.
 # They are shapes to copy, so they never enter the re-verification queue.
-TEMPLATES_DIR = WIKI_ROOT / "09-Templates"
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--months", type=int, default=6, help="Staleness threshold in months (default: 6)")
     return p.parse_args()
-
-
-def strip_frontmatter_block(text):
-    """Return the raw frontmatter string (between the --- markers), or ''."""
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            return text[4:end + 1]
-    return ""
-
-
-def fm_value(fm, key):
-    """Extract a scalar frontmatter value by key, or None."""
-    m = re.search(rf'^{re.escape(key)}:\s*(.+?)\s*$', fm, re.MULTILINE)
-    if m:
-        return m.group(1).strip().strip('"').strip("'")
-    return None
-
-
-def parse_date(s):
-    """Parse YYYY-MM-DD, return date or None."""
-    if not s:
-        return None
-    m = re.match(r'(\d{4}-\d{2}-\d{2})', s)
-    if m:
-        try:
-            return date.fromisoformat(m.group(1))
-        except ValueError:
-            pass
-    return None
-
-
-def months_ago(n, today=None):
-    """Return the date that is n months before today."""
-    if today is None:
-        today = date.today()
-    # Approximate: subtract n*30 days (close enough for a lint nudge)
-    return today - timedelta(days=n * 30)
 
 
 def main():
@@ -83,7 +46,7 @@ def main():
         if TEMPLATES_DIR in md.parents:
             continue
         text = md.read_text(encoding="utf-8")
-        fm = strip_frontmatter_block(text)
+        fm, _ = split_frontmatter(text)
         if not fm:
             continue
 

@@ -22,10 +22,10 @@ Usage:
 """
 import re, sys, argparse
 from datetime import date
-from pathlib import Path
 
-WIKI_ROOT = Path("wiki")
-SKIP_DIRS = {WIKI_ROOT / "10-Log"}
+from vault_common import LOG_DIR, WIKI_ROOT, split_frontmatter
+
+SKIP_DIRS = {LOG_DIR}
 
 KEYWORD_RE = re.compile(
     r"\b(due|balance|renew\w*|expir\w*|end[- ]of[- ]life|eol|lamp life|"
@@ -72,15 +72,6 @@ def parse_dates(line):
     return out
 
 
-def strip_frontmatter(text):
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            nl = text.find("\n", end + 1)
-            return text[(nl + 1) if nl != -1 else end + 4:]
-    return text
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=90, help="horizon in days (default 90)")
@@ -92,7 +83,7 @@ def main():
     for md in sorted(WIKI_ROOT.rglob("*.md")):
         if any(d in md.parents for d in SKIP_DIRS):
             continue
-        body = strip_frontmatter(md.read_text(encoding="utf-8"))
+        _, body = split_frontmatter(md.read_text(encoding="utf-8"))
         in_fence = False
         for line in body.splitlines():
             st = line.lstrip()
