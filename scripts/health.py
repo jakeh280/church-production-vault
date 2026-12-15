@@ -22,108 +22,19 @@ Usage:
 
 Always exits 0 (reporter, not a gate).
 """
-import re, sys, json
-from pathlib import Path
-from datetime import date, timedelta
+import sys, json
+from datetime import date
 
-WIKI_ROOT = Path("wiki")
+from vault_common import (
+    INLINE_CODE_RE, OPERATIONAL_TYPES, TEMPLATES_DIR, WIKI_ROOT, WIKILINK_RE,
+    collect_known_names, fm_value, link_target, months_ago, parse_date,
+    split_frontmatter,
+)
+
 HISTORY_FILE = WIKI_ROOT / "00-Meta" / "health-history.jsonl"
-BASES_DIR = WIKI_ROOT / "08-Bases"
-OPERATIONAL_TYPES = {"procedure", "gear", "gear-asset", "reference"}
 ORPHAN_EXCLUDE_DIRS = {"00-Meta", "10-Log"}
-# Templates are shapes to copy, not vault content: excluded from every metric.
-TEMPLATES_DIR = WIKI_ROOT / "09-Templates"
+# Templates (TEMPLATES_DIR) are shapes to copy, not vault content: excluded from every metric.
 ORPHAN_EXCLUDE_FILES = {"index.md"}
-
-# ── shared helpers ──────────────────────────────────────────────────────────
-
-WIKILINK_RE = re.compile(r'!?\[\[([^\]]+)\]\]')
-INLINE_CODE_RE = re.compile(r'`[^`]*`')
-
-
-def strip_frontmatter(text):
-    """Return (fm_text, body_text)."""
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            nl = text.find("\n", end + 1)
-            body_start = nl + 1 if nl != -1 else end + 4
-            return text[:body_start], text[body_start:]
-    return "", text
-
-
-def fm_block(text):
-    """Return raw frontmatter block string (between --- markers)."""
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            return text[4:end + 1]
-    return ""
-
-
-def fm_value(fm, key):
-    m = re.search(rf'^{re.escape(key)}:\s*(.+?)\s*$', fm, re.MULTILINE)
-    if m:
-        return m.group(1).strip().strip('"').strip("'")
-    return None
-
-
-def parse_date(s):
-    if not s:
-        return None
-    m = re.match(r'(\d{4}-\d{2}-\d{2})', s)
-    if m:
-        try:
-            return date.fromisoformat(m.group(1))
-        except ValueError:
-            pass
-    return None
-
-
-def months_ago(n, today=None):
-    today = today or date.today()
-    return today - timedelta(days=n * 30)
-
-
-def parse_aliases(fm):
-    aliases = []
-    block_m = re.search(r'^aliases:\s*\[([^\]]*)\]', fm, re.MULTILINE)
-    if block_m:
-        for part in block_m.group(1).split(","):
-            s = part.strip().strip('"').strip("'")
-            if s:
-                aliases.append(s)
-    list_m = re.findall(r'^aliases:\s*$((?:\n[ \t]*-[^\n]+)+)', fm, re.MULTILINE)
-    for block in list_m:
-        for item in re.findall(r'-\s*(.+)', block):
-            s = item.strip().strip('"').strip("'")
-            if s:
-                aliases.append(s)
-    return aliases
-
-
-def collect_known_names():
-    known = set()
-    for md in WIKI_ROOT.rglob("*.md"):
-        known.add(md.stem.lower())
-        fm = fm_block(md.read_text(encoding="utf-8"))
-        for alias in parse_aliases(fm):
-            known.add(alias.lower())
-    if BASES_DIR.exists():
-        for base in BASES_DIR.glob("*.base"):
-            known.add(base.stem.lower())
-    for canvas in WIKI_ROOT.rglob("*.canvas"):
-        known.add(canvas.stem.lower())
-    return known
-
-
-def link_target(raw):
-    # Normalize the table-escaped alias pipe (\|) before splitting, matching
-    # link_check.py: otherwise a [[Page\|Alias]] in a table is miscounted as
-    # unresolved (trailing backslash left on the target).
-    raw = raw.replace("\\|", "|")
-    return raw.split("#")[0].split("|")[0].strip()
-
 
 # ── metric collection ────────────────────────────────────────────────────────
 
@@ -150,8 +61,7 @@ def collect_metrics():
     page_data = []  # (md, fm_str, body_str)
     for md in all_pages:
         text = md.read_text(encoding="utf-8")
-        fm = fm_block(text)
-        _, body = strip_frontmatter(text)
+        fm, body = split_frontmatter(text)
         page_data.append((md, fm, body))
 
     for md, fm, body in page_data:

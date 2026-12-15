@@ -17,89 +17,19 @@ Usage:
 Check-only (no --apply). Excludes inbox/, .git/, .obsidian/, scripts/, 09-Templates/, and the
 append-only 10-Log/ folder (historical record, see LOG_DIR note below).
 """
-import re, sys, difflib
-from pathlib import Path
+import sys, difflib
 
-WIKI_ROOT = Path("wiki")
-BASES_DIR = WIKI_ROOT / "08-Bases"
+from vault_common import (
+    INLINE_CODE_RE, LOG_DIR, TEMPLATES_DIR, WIKI_ROOT, WIKILINK_RE,
+    collect_known_names, link_target, split_frontmatter,
+)
+
 # Append-only daily logs are a historical record: they legitimately reference pages
 # that were later renamed, deleted, or are still planned. Those are not broken links
 # to fix, so logs still contribute to the known-name set (links TO a log resolve),
 # but we don't *report* unresolved links found inside them.
-LOG_DIR = WIKI_ROOT / "10-Log"
 # Page templates legitimately contain placeholder links like [[Owning-Gear-Page]].
 # They are shapes to copy, not real pages, so we do not report links found in them.
-TEMPLATES_DIR = WIKI_ROOT / "09-Templates"
-
-# Matches [[Target]], [[Target#Section]], [[Target|Display]], ![[Target#heading]]
-WIKILINK_RE = re.compile(r'!?\[\[([^\]]+)\]\]')
-# Inline code span: stripped before link scanning so `[[wikilink]]` shown as a
-# documentation example is not treated as a real link.
-INLINE_CODE_RE = re.compile(r'`[^`]*`')
-
-
-def strip_frontmatter(text):
-    """Return (frontmatter_text, body_text). Body starts after closing ---."""
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            nl = text.find("\n", end + 1)
-            body_start = nl + 1 if nl != -1 else end + 4
-            return text[:body_start], text[body_start:]
-    return "", text
-
-
-def parse_aliases(frontmatter):
-    """Extract alias strings from a frontmatter block."""
-    aliases = []
-    # Match  aliases: [a, b, c]  or  aliases:\n  - a\n  - b
-    block_m = re.search(r'^aliases:\s*\[([^\]]*)\]', frontmatter, re.MULTILINE)
-    if block_m:
-        for part in block_m.group(1).split(","):
-            s = part.strip().strip('"').strip("'")
-            if s:
-                aliases.append(s)
-    list_m = re.findall(r'^aliases:\s*$((?:\n[ \t]*-[^\n]+)+)', frontmatter, re.MULTILINE)
-    for block in list_m:
-        for item in re.findall(r'-\s*(.+)', block):
-            s = item.strip().strip('"').strip("'")
-            if s:
-                aliases.append(s)
-    return aliases
-
-
-def collect_known_names():
-    """Return a set of lower-cased known resolvable names."""
-    known = set()
-    for md in WIKI_ROOT.rglob("*.md"):
-        known.add(md.stem.lower())
-        text = md.read_text(encoding="utf-8")
-        fm, _ = strip_frontmatter(text)
-        for alias in parse_aliases(fm):
-            known.add(alias.lower())
-    if BASES_DIR.exists():
-        for base in BASES_DIR.glob("*.base"):
-            known.add(base.stem.lower())
-    # Canvas files are valid link targets too (e.g. [[Production-System-Overview]]).
-    for canvas in WIKI_ROOT.rglob("*.canvas"):
-        known.add(canvas.stem.lower())
-    return known
-
-
-def extract_link_target(raw):
-    """From [[raw]] content, extract the page name (before # or |).
-
-    Obsidian requires the alias pipe to be escaped as ``\\|`` inside a Markdown
-    table cell (an unescaped ``|`` would close the cell). Normalize that back to
-    a plain pipe first, so a table-escaped aliased link like ``[[Page\\|Alias]]``
-    resolves exactly as ``[[Page|Alias]]`` would in body prose, otherwise the
-    split leaves a trailing backslash on the target and reports a false positive.
-    """
-    # Strip leading ! for embeds: already stripped before we get here
-    raw = raw.replace("\\|", "|")
-    target = raw.split("#")[0].split("|")[0].strip()
-    return target
-
 
 def main():
     known = collect_known_names()
@@ -113,8 +43,9 @@ def main():
         if TEMPLATES_DIR in md.parents:
             continue  # templates hold placeholder links, not real ones
         text = md.read_text(encoding="utf-8")
-        fm, body = strip_frontmatter(text)
-        fm_lines = fm.count("\n") + (1 if fm else 0)
+        fm, body = split_frontmatter(text)
+        # Lines before the body: the frontmatter plus its two --- markers.
+        fm_lines = fm.count("\n") + 2 if fm else 0
 
         in_fence = False
         for lineno_body, line in enumerate(body.splitlines(), start=1):
@@ -128,7 +59,7 @@ def main():
             scan_line = INLINE_CODE_RE.sub("", line)
             for m in WIKILINK_RE.finditer(scan_line):
                 raw = m.group(1)
-                target = extract_link_target(raw)
+                target = link_target(raw)
                 if not target:
                     continue
                 if target.lower() in known:
