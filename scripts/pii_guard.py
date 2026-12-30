@@ -118,25 +118,29 @@ def is_text_file(path):
     return b"\x00" not in chunk
 
 
-def staged_files():
-    """Return list of Path objects for staged text files."""
+def staged_paths():
+    """Staged files that exist on disk: added, copied, modified or renamed.
+
+    -z keeps git from quoting names with accents or other non-ASCII characters.
+    A quoted name does not exist on disk, so the file would be skipped unscanned.
+    """
     try:
         result = subprocess.run(
-            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+            ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
             capture_output=True, text=True, check=True
         )
     except subprocess.CalledProcessError:
         return []
-    paths = []
-    for line in result.stdout.splitlines():
-        p = Path(line)
-        if p.exists() and is_text_file(p):
-            paths.append(p)
-    return paths
+    return [p for p in map(Path, filter(None, result.stdout.split("\0"))) if p.exists()]
+
+
+def staged_files():
+    """Return list of Path objects for staged text files."""
+    return [p for p in staged_paths() if is_text_file(p)]
 
 
 def staged_binary_files():
-    """Return staged (added/copied/modified) files that are NOT text.
+    """Return staged (added/copied/modified/renamed) files that are NOT text.
 
     The text scanner cannot see inside a PDF/PNG/XLSX, so a binary added to a
     commit gets *silently skipped*, which is exactly how vendor invoice PDFs
@@ -145,19 +149,7 @@ def staged_binary_files():
     their native system, not in the versioned vault. Escape hatch for a genuine
     exception: `git commit --no-verify`.
     """
-    try:
-        result = subprocess.run(
-            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
-            capture_output=True, text=True, check=True
-        )
-    except subprocess.CalledProcessError:
-        return []
-    binaries = []
-    for line in result.stdout.splitlines():
-        p = Path(line)
-        if p.exists() and not is_text_file(p):
-            binaries.append(p)
-    return binaries
+    return [p for p in staged_paths() if not is_text_file(p)]
 
 
 def all_scan_files():
@@ -180,10 +172,8 @@ def scan_file(path):
         if SUPPRESS_MARKER in line:
             continue
         for reason, pattern, validator in PATTERNS:
-            m = pattern.search(line)
-            if m:
-                if validator is not None and not validator(m):
-                    continue
+            # Every match, not just the first: a harmless one can precede a real one.
+            if any(validator is None or validator(m) for m in pattern.finditer(line)):
                 hits.append((lineno, reason, line.rstrip()))
                 break  # one reason per line is enough
     return hits
